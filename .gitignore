@@ -1,0 +1,11 @@
+# Working files and anything not confirmed for GitHub
+_dump/
+# Your own saved runs, with the text you typed
+experiments/runs.jsonl
+# Model files: too big, and they have their own licenses
+models/
+*.gguf
+# Other people's projects, kept only to read
+reference/
+.venv/
+__pycache__/

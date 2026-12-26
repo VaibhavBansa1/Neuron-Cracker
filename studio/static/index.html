@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#dfe3e6">
+<title>Neuron Cracker</title><script>
+// set before anything is drawn, so the page never flashes the wrong colours
+{ let t; try { t = localStorage.getItem('bm-theme'); } catch {} document.documentElement.dataset.theme = t || 'dark'; }
+</script><link rel="stylesheet" href="/static/app.css">
+<script type="importmap">{"imports":{"three":"/static/three.module.min.js"}}</script></head>
+<body data-page="play">
+<header>
+  <h1>Neuron Cracker</h1>
+  <label class="pick"><span>Model</span><select id="model"></select></label>
+  <button id="open">Open</button>
+  <button id="unload" class="quiet" title="Take the model out of memory. The file stays." disabled>Unload</button>
+  <button id="add" class="quiet">Copy a GGUF to the PC</button><input type="file" id="file" accept=".gguf" hidden>
+  <button id="theme" class="quiet"></button>
+  <p id="facts"></p>
+</header>
+<p id="msg" role="status" aria-live="polite" hidden></p>
+<main>
+  <aside id="bench" aria-label="Controls">
+    <section>
+      <h2>Freeze</h2>
+      <label class="sw"><input type="checkbox" id="lockText"> Freeze the text</label>
+      <label class="sw"><input type="checkbox" id="lockSeed" checked> Freeze the randomness</label>
+      <label class="sw"><input type="checkbox" id="bypass"> Ignore my changes (original model)</label>
+    </section>
+    <section>
+      <h2>Randomness</h2>
+      <label>Temperature <output></output><input type="range" id="temperature" min="0" max="2" step="0.05" value="0.8"></label>
+      <div class="two"><label>Seed <input type="number" id="seed" value="1" min="0"></label>
+      <label>Tokens to write <input type="number" id="n" value="40" min="1" max="500"></label></div>
+      <div class="two"><label>Top-k <input type="number" id="top_k" value="40" min="0"></label>
+      <label>Top-p <input type="number" id="top_p" value="0.95" min="0.05" max="1" step="0.05"></label></div>
+    </section>
+    <section data-edit="steer">
+      <h2>Steer</h2>
+      <p class="hint" id="stNow">Not steering.</p>
+      <button data-goto="steer">Open the steering map</button>
+    </section>
+    <section data-edit="quant">
+      <h2>Fewer bits</h2>
+      <label>Store every weight with <select id="qb"><option value="">all its bits (original)</option><option value="8">8 bits</option><option value="6">6 bits</option><option value="5">5 bits</option><option value="4">4 bits</option><option value="3">3 bits</option><option value="2">2 bits</option><option value="1">1 bit</option></select></label>
+    </section>
+    <section data-edit="act">
+      <h2>Swap activation functions</h2>
+      <label>Replace <span id="acBase">SiLU</span> with <select id="acFn"></select></label>
+      <label>How much <output></output><input type="range" id="acPercent" min="0" max="100" step="1" value="0"></label>
+      <label>Of what <select id="acScope"><option value="neurons">Neurons in every layer</option><option value="layers">Whole layers</option></select></label>
+      <label>Which ones (seed) <input type="number" id="acSeed" value="0"></label>
+    </section>
+    <section data-edit="off" id="offBox" hidden>
+      <h2>Neurons switched off</h2>
+      <p class="m" id="offList"></p>
+      <button id="offClear">Switch them back on</button>
+    </section>
+    <section data-edit="flips">
+      <h2>Flip bits</h2>
+      <div class="btns"><button id="flipAny">Flip a random bit</button><button id="flipScale">Flip a risky bit</button></div>
+      <button id="scan">Find fragile bits</button>
+      <ul id="flips"></ul>
+      <details><summary>Choose an exact bit</summary>
+        <label>Tensor <select id="fxT"></select></label>
+        <div class="three"><label>Block <input type="number" id="fxBlock" value="0" min="0"></label><label>Byte <input type="number" id="fxByte" value="1" min="0"></label><label>Bit <input type="number" id="fxBit" value="6" min="0" max="7"></label></div>
+        <button id="fxAdd">Flip this bit</button>
+      </details>
+      <button id="export" class="quiet" hidden>Save as a new GGUF</button>
+    </section>
+    <button id="undo" class="quiet">Undo all changes</button>
+  </aside>
+  <div id="mid">
+    <div id="stage"><canvas id="gl"></canvas>
+      <p id="legend"><i class="pos"></i><span id="lp">positive</span> <i class="neg"></i><span id="ln">negative</span></p>
+      <p id="tip" hidden></p>
+      <p id="empty">Choose a model from your PC at the top, then press Open.</p>
+    </div>
+    <div id="desk">
+      <div id="promptRow"><textarea id="prompt" rows="2" spellcheck="false" aria-label="Your text">The capital of France is</textarea>
+      <div class="btns"><button id="run" class="go">Run</button><button id="again">Run 5 times</button><button id="stop" hidden>Stop</button></div></div>
+      <label class="sw small"><input type="checkbox" id="chat"> Send as a chat message</label>
+      <div id="tape" aria-label="Tokens"></div>
+      <div id="pull"><span>Pull the text back</span><input type="range" id="scrub" min="1" max="1" value="1" aria-label="Pull the text back"><button id="cont" disabled>Continue from here</button></div>
+      <div id="askRow"><textarea id="ask" rows="1" spellcheck="false" aria-label="Ask something new from here" placeholder="Ask something new from here"></textarea>
+      <div class="btns"><select id="askAs" aria-label="Send it as"><option value="chat">As my next message</option><option value="raw">As plain text</option></select><button id="askGo" class="go">Ask</button></div></div>
+    </div>
+    <div id="runs"><h2>Runs</h2><table><thead><tr><th>Run</th><th>Changes</th><th>Seed</th><th>Text it wrote</th><th>Against the pinned run</th></tr></thead><tbody id="runBody"></tbody></table><p class="hint" id="noRuns">Every run is listed here so you can compare them. The first one is pinned.</p></div>
+  </div>
+  <aside id="look" aria-label="Inspector">
+    <div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-tab="token">Token</button><button role="tab" aria-selected="false" data-tab="neuron">Neuron</button><button role="tab" aria-selected="false" data-tab="bits">Fragile bits</button><button role="tab" aria-selected="false" data-tab="filet">File</button></div>
+    <div id="token"><p class="hint">Run some text, then click a word in it.</p></div>
+    <div id="neuron" hidden><p class="hint">Click a dot in the 3D view.</p></div>
+    <div id="bits" hidden><p class="hint">Run some text, then press "Find fragile bits". It flips single bits one at a time and ranks them by how much the predictions move.</p></div>
+    <div id="filet" hidden></div>
+  </aside>
+</main>
+<article id="steer">
+  <h2 class="top">Steer the text</h2>
+  <p class="hint">Drag the orange dot. The further it goes, the harder the model is pushed that way.</p>
+  <div class="split"><div>
+    <svg id="pad" viewBox="0 0 340 340" role="application" aria-label="Steering map"></svg>
+    <p class="hint key"><i class="k kpush"></i>your push <i class="k korig"></i>where the original answer lands <i class="k knew"></i>where the steered answer lands. Small dots are single words, read by the original model and drawn 4 times larger than your push.</p>
+    <h3>Which layers get the push</h3>
+    <div id="strip" role="application" aria-label="Layers to push"></div>
+    <p class="hint" id="stripSay"></p>
+  </div><div>
+    <div id="outs"><p class="hint">It starts from</p><p class="m" id="stBase"></p><p class="hint">Original</p><p class="m out" id="stOrig">Not run yet.</p><p class="hint">Steered</p><p class="m out" id="stNew">Drag the dot to write a steered answer.</p></div>
+    <div class="btns"><button id="stGo" class="go">Write it</button><button id="stNine">Show 9 directions</button><button id="stZero">Back to the middle</button><button id="stop3" hidden>Stop</button></div>
+    <label class="sw small"><input type="checkbox" id="stAll"> Also push the text before the answer</label>
+  </div></div>
+  <div id="nine"></div>
+  <h2>Pick your directions</h2>
+  <p class="hint">Mix as many as you like. "Across" and "Up" choose which two are on the map.</p>
+  <div id="dirs"></div>
+  <details id="own"><summary>Make your own direction</summary>
+    <p class="hint">Write a few short example lines for each end, one per line. The model reads both groups, and the difference between them becomes the direction.</p>
+    <div class="two"><label>Name of one end <input id="owA" placeholder="Pirate"></label><label>Name of the other end <input id="owB" placeholder="Normal"></label></div>
+    <div class="two"><label>Its examples<textarea id="owAt" rows="4"></textarea></label><label>Its examples<textarea id="owBt" rows="4"></textarea></label></div>
+    <button id="owAdd">Add this direction</button>
+  </details>
+</article>
+<article id="learn">
+  <h2 class="top">Follow a word through the model</h2>
+  <p class="hint">Every number here is read from the model you have open.</p>
+  <div class="row2"><input id="lnText" aria-label="Sentence to follow" value="The capital of France is" spellcheck="false"><button id="lnGo" class="go">Follow it</button></div>
+  <button id="lnPlay" class="quiet">Use my text from Play</button>
+  <div id="lnChips"></div>
+  <div id="lnOut"></div>
+</article>
+<article id="memory">
+  <h2 class="top">What the model remembers</h2>
+  <p class="hint">A model has no memory between words except its text and the notes it keeps about that text. Those notes are the KV cache. Every number here comes from the open model, without your changes.</p>
+  <textarea id="mmText" rows="2" spellcheck="false" aria-label="Text to remember">My dog is called Bruno. My cat is called Misty. I walk in the park with both of them every morning. My dog's name is</textarea>
+  <div class="btns mmtop"><button id="mmGo" class="go">Look inside</button><button id="mmPlay" class="quiet">Use my text from Play</button></div>
+  <div id="mmAll" hidden>
+    <section class="step"><h2><span>1</span>The context window</h2>
+      <p>The window is the most text the model can have in front of it at once. Everything counts: your messages, its answers, and hidden instructions. When it is full, something has to go. This studio stops there. Chat apps often drop or shorten the oldest part.</p>
+      <div id="mmWindow"></div></section>
+    <section class="step wide"><h2><span>2</span>The KV cache</h2>
+      <p>For every word, each layer writes two notes: a <b>key</b>, which is the label on a drawer, and a <b>value</b>, which is what is inside. A new word asks a question, compares it with all the labels, and takes something from the drawers that fit. The old notes never change, so they are kept and not worked out again.</p>
+      <p id="mmSay" role="status" aria-live="polite"></p>
+      <div class="btns"><button id="mmNext" class="go">Write the next word</button><button id="mmTen">Write 10 words</button></div>
+      <div class="mchips" id="mmChips" aria-label="Words in the memory"></div>
+      <div class="btns" id="mmMode"><button data-m="att" aria-pressed="true">Who is being read</button><button data-m="size" aria-pressed="false">How big the notes are</button></div>
+      <div id="mmMapBox"><canvas id="mmMap" role="img" aria-label="Map of the memory: one row per layer, one column per word"></canvas></div>
+      <p class="hint" id="mmKey"></p>
+      <div class="two"><label>Layer <output id="mmLayerOut"></output><input type="range" id="mmLayer" min="0" max="1" value="0"></label><label id="mmHeadRow">Set of notes <output id="mmHeadOut"></output><input type="range" id="mmHead" min="0" max="1" value="0"></label></div>
+      <div id="mmCell"></div></section>
+    <section class="step"><h2><span>3</span>Go back and say something else</h2>
+      <p>Tap a word above, then go back to it. The notes up to that word are still good, so only what comes after is thrown away. Then add different words and watch the count: only the new ones are worked out. (The word you go back to runs once more, because its result picks the next word.) A chat app can do the same when you edit a message or interrupt an answer.</p>
+      <p id="mmSay2"></p>
+      <div class="btns"><button id="mmBack">Go back to the chosen word</button></div>
+      <div class="row2"><input id="mmNew" aria-label="Words to add" placeholder="Words to add at the end" spellcheck="false"><button id="mmAdd">Add them</button></div></section>
+    <section class="step wide"><h2><span>4</span>Break the memory</h2>
+      <p>Tap words to hide their notes. The text stays the same, but from the last word on, the model cannot open those drawers. Try hiding every piece of "Bruno", or only the first token.</p>
+      <div class="mchips" id="mmHide" aria-label="Words to hide"></div>
+      <div class="btns"><button id="mmFirst">Hide only the first token</button><button id="mmNone">Hide nothing</button><span class="hint" id="mmGone"></span></div>
+      <label>Words it can still see <output id="mmKeepOut"></output><input type="range" id="mmKeep" min="1" max="2" value="2"></label>
+      <label>Store every note with <select id="mmBits"><option value="">all its bits</option><option value="8">8 bits</option><option value="6">6 bits</option><option value="4">4 bits</option><option value="3">3 bits</option><option value="2">2 bits</option><option value="1">1 bit</option></select></label>
+      <button id="mmTry" class="go">Write with this memory</button>
+      <div id="mmBroke"></div></section>
+    <section class="step"><h2><span>5</span>Race: with and without the cache</h2>
+      <p>The same 16 words, written twice. Without the cache, the model has to read the whole text again for every single word.</p>
+      <label>Length of the text before it <select id="mmLen"><option value="0">My text as it is</option><option value="500">Repeated to 500 tokens</option><option value="1000" selected>Repeated to 1,000 tokens</option><option value="1900">Repeated to 1,900 tokens</option></select></label>
+      <button id="mmRace" class="go">Start the race</button>
+      <div id="mmLanes"></div></section>
+    <section class="step"><h2><span>6</span>What it costs</h2>
+      <p>The cache buys speed with graphics memory. It grows with every token, which is why long chats need so much of it.</p>
+      <div id="mmCost"></div></section>
+  </div>
+</article>
+<article id="prompts">
+  <div class="form">
+    <h2>Which neurons care about what?</h2>
+    <p class="hint">Give it two groups of prompts, one per line. It runs them all through the original model, then finds the neurons that light up for one group and not the other.</p>
+    <label>Start from an example <select id="set"></select></label>
+    <div class="two"><label>First group <input id="gaName"></label><label>Second group <input id="gbName"></label></div>
+    <div class="two"><label><span id="gaCount"></span><textarea id="ga" rows="7" spellcheck="false"></textarea></label><label><span id="gbCount"></span><textarea id="gb" rows="7" spellcheck="false"></textarea></label></div>
+    <label class="sw"><input type="checkbox" id="gChat"> Send as chat messages</label>
+    <div class="btns"><button id="compare" class="go">Compare</button><button id="stop2" hidden>Stop</button></div>
+  </div>
+  <div id="stage2"></div>
+  <div id="found"></div>
+</article>
+<article id="models">
+  <div class="form">
+    <h2>What changed between two models?</h2>
+    <p class="hint">Works with any GGUF on your PC, even ones the studio cannot run.</p>
+    <div class="two"><label>First model <select id="ma"></select></label><label>Second model <select id="mb"></select></label></div>
+    <button id="diff" class="go">Compare</button>
+  </div>
+  <div id="diffOut"></div>
+</article>
+<nav aria-label="Pages"><button data-page="play" aria-current="page">Play</button><button data-page="steer">Steer</button><button data-page="change">Change<span id="dot" hidden> (on)</span></button><button data-page="runs">Runs</button><button data-page="learn">Learn</button><button data-page="memory">Memory</button><button data-page="prompts">Prompts</button><button data-page="models">Models</button></nav>
+<script type="module" src="/static/tiles.js"></script>
+<script type="module" src="/static/app.js"></script>
+<script type="module" src="/static/compare.js"></script>
+<script type="module" src="/static/steer.js"></script>
+<script type="module" src="/static/learn.js"></script>
+<script type="module" src="/static/memory.js"></script>
+</body></html>
