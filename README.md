@@ -12,21 +12,20 @@
 Neuron Cracker is a small website that runs on your own PC. It opens a language model file (GGUF), runs it with its own engine, and shows what happens inside while it writes. Change something inside, and see what breaks.
 
 ## Install
-You need Windows, [Git](https://git-scm.com), [Python 3.12](https://www.python.org/downloads/) and, for good speed, an NVIDIA graphics card. Paste this into PowerShell. The last line downloads a small model (0.6 GB).
+You need Windows, [Git](https://git-scm.com), [uv](https://docs.astral.sh/uv/getting-started/installation/) and, for good speed, an NVIDIA graphics card. Paste this into PowerShell. The last line downloads a small model (0.6 GB).
 
 ```powershell
 git clone https://github.com/VaibhavBansa1/Neuron-Cracker.git
 cd Neuron-Cracker
-py -3.12 -m venv .venv
-.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cu132
-.venv\Scripts\python.exe -m pip install -r studio\requirements.txt
+uv venv --python 3.12
+uv pip install -p .venv --torch-backend=auto -r studio\requirements.txt
 mkdir models
 curl.exe -L -o models\Qwen3-0.6B-Q8_0.gguf https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf
 ```
 
 Then double-click **`start.bat`**. Your browser opens http://127.0.0.1:8770. Close the black window to stop it.
 
-**No NVIDIA card?** Skip the line with `cu132`. The model then runs on the processor, which is much slower.
+uv gets Python 3.12 if you do not have it, and picks the right PyTorch for your graphics card. Without an NVIDIA card, the model runs on the processor, which is much slower.
 
 ## See one bit break a model
 Qwen3 0.6B is about 5 billion bits. We asked it to continue *"The capital of France is"*, always taking its top word:
