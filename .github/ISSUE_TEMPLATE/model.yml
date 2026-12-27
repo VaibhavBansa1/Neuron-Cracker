@@ -8,5 +8,5 @@ body:
     validations: {required: true}
   - type: textarea
     id: why
-    attributes: {label: What does the studio say when you open it?, description: Any GGUF can be inspected. The message says why it cannot run.}
+    attributes: {label: "What does the studio say when you open it?", description: "Any GGUF can be inspected. The message says why it cannot run."}
     validations: {required: true}

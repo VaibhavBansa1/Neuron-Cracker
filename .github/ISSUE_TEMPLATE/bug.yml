@@ -4,18 +4,18 @@ labels: [bug]
 body:
   - type: textarea
     id: what
-    attributes: {label: What happened, and what did you expect?}
+    attributes: {label: "What happened, and what did you expect?"}
     validations: {required: true}
   - type: textarea
     id: steps
-    attributes: {label: Steps to see it, placeholder: "1. Open Qwen3 0.6B\n2. Press Run\n3. ..."}
+    attributes: {label: "Steps to see it", placeholder: "1. Open Qwen3 0.6B\n2. Press Run\n3. ..."}
     validations: {required: true}
   - type: input
     id: model
     attributes: {label: Model file, placeholder: Qwen3-0.6B-Q8_0.gguf}
   - type: input
     id: gpu
-    attributes: {label: Graphics card and its memory, placeholder: RTX 5060 Ti, 16 GB}
+    attributes: {label: Graphics card and its memory, placeholder: "RTX 5060 Ti, 16 GB"}
   - type: textarea
     id: log
-    attributes: {label: Text from the black window, if there was an error, render: text}
+    attributes: {label: "Text from the black window, if there was an error", render: text}
