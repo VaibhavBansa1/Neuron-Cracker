@@ -59,11 +59,11 @@ Memory was measured on a short text. It is larger than the file because weights 
 - **Missing one you want?** [Ask for it](https://github.com/VaibhavBansa1/Neuron-Cracker/issues/new?template=model.yml), or [add it](CONTRIBUTING.md#good-places-to-start).
 
 ## What you can do
-![The Play page: controls on the left, the 3D view and the text in the middle, and what the model expected next on the right](docs/play.png)
+![The Play page: controls on the left, the 3D view with layers 1 to 5 pulled apart and the text in the middle, and what the model expected next on the right](docs/play.png)
 
 | Page | What it is for |
 |---|---|
-| **Play** | Watch every layer in 3D. See the chance of each word, rewind, force another word, and compare runs. Flip bits, find fragile ones, swap activation functions, use fewer bits |
+| **Play** | Watch every layer in 3D, and pull layers apart to follow the lines between them. See the chance of each word, rewind, force another word, and compare runs. Flip bits, find fragile ones, swap activation functions, use fewer bits |
 | **Steer** | Push the model's inner numbers in a direction, such as happy or sad, while it writes |
 | **Learn** | Follow one word through the whole model, with its real numbers |
 | **Memory** | See the KV cache. Hide words from it, damage it, and race with and without it |

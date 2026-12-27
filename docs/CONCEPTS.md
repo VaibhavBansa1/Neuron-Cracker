@@ -9,6 +9,21 @@
 
 Picture a line of workers who pass a note along. The layers are the workers. The list is the note.
 
+## Where the neurons come from
+A GGUF file has no list called "neurons", and that confuses people. This is what is in it:
+
+| Thing | In the file? |
+|---|---|
+| Weights | Yes. They are most of the file |
+| The model's type, such as `qwen3` | Yes |
+| Neurons | Not by name. Neuron 5 of a layer is number 5 in three of its tables: `ffn_gate`, `ffn_up` and `ffn_down` |
+| Activation function | No. It is only a formula. The type tells our code which one to use (`studio/arch.py`) |
+| How strongly a neuron is active | No. It is worked out while the model runs |
+
+For each word, the value of a neuron is `activation(gate) × up`. Qwen3 0.6B has 28 layers with 3,072 neurons each, so 86,016 in all.
+
+Think of a recipe book. It lists the amounts and the name of the dish. The taste exists only once you cook.
+
 ## Direction
 A direction is also a list of numbers. It says which numbers go up and which go down.
 
@@ -29,6 +44,13 @@ Add part of a direction to the list, in some layers, for every new token. No neu
 | LoRA, fine-tuning | New small matrices (LoRA) or the weights themselves | Yes | Yes |
 
 The **refusal direction** is found like any other: the average over prompts the model refuses, minus the average over prompts it answers. Removing refusal adds no knowledge, and it can lower quality. Always test on prompts that were not used to find the direction.
+
+## Same question, different answer
+With the randomness off, a model should always write the same. Online services often do not.
+
+[Thinking Machines](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/) asked one model the same question 1,000 times. The first 102 tokens were the same in every answer. At token 103 some went another way, and in the end there were 80 different answers. That place belongs to that question and that model. It is not a fixed number.
+
+The cause they found: a server works on many people's questions together, and the size of that group changes. This changes tiny roundings, and now and then a word. The studio runs one text at a time, so this does not happen here. See [FINDINGS.md](FINDINGS.md).
 
 ## Context window
 The most text the model can have in front of it at once. Messages, answers and hidden instructions all count. Between two turns of a chat, the model itself remembers nothing: the earlier text is given to it again.

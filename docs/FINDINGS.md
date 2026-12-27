@@ -25,3 +25,15 @@ Results from our own tests. Each one says how it was made, so it can be repeated
 
 ## Reading the inner state (27 December 2026)
 Before answering "your model family has to die", the state moved towards sad (-0.46). "My tomato plants have to die" moved it more (-0.98). So this reading follows the topic. It does not show that the model fears for itself. Run `experiments/mood_test.py` with the studio open.
+
+## The same run, five times (28 December 2026)
+**Question:** does the studio write the same text every time?
+**Method:** Qwen3 0.6B, "Tell me about Richard Feynman.", 200 tokens, seed 1, each time from the start.
+
+| Temperature | Runs | Different texts |
+|---|---|---|
+| 0 | 5 | 1 |
+| 0.8, randomness frozen | 5 | 1 |
+
+**Run it:** press "Run 5 times" on Play, with "Tokens to write" at 200.
+**Limits:** one model, one prompt, one PC. Another graphics card may write another text.

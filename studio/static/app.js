@@ -52,7 +52,15 @@ const unload = guard(async () => {
     say('Model unloaded.' + (d.free ? ` ${(d.free / 1e9).toFixed(1)} GB of graphics memory is free now.` : '') + ' Press Open to load one again.');
   } finally { working(false); }
 });
-$('open').onclick = open; $('unload').onclick = unload; $('add').onclick = () => $('file').click(); $('file').onchange = () => add($('file').files[0]);
+// starts the studio again, waits for the new one, then refreshes the page with the same model
+const restart = guard(async () => {
+  if ((rows.length || flips.length) && !confirm('Restart the studio? The text and your changes on this page will clear.')) return;
+  const {born} = await get('/api/restart', {}); try { sessionStorage.setItem('bm-model', info ? $('model').value : ''); } catch {}
+  say('Restarting the studio. This page refreshes by itself.'); working(true); $('open').disabled = $('restart').disabled = true; $('stop').hidden = $('stop2').hidden = $('stop3').hidden = true;
+  for (const end = Date.now() + 9e4; Date.now() < end;) { await new Promise(f => setTimeout(f, 700)); try { const r = await fetch('/api/models', {signal: AbortSignal.timeout(4000)}); if (r.ok && (await r.json()).born !== born) return location.reload(); } catch {} }
+  $('restart').disabled = false; working(false); throw Error('The studio did not come back. Look at its window on the PC, or double-click start.bat.');
+});
+$('restart').onclick = restart; $('open').onclick = open; $('unload').onclick = unload; $('add').onclick = () => $('file').click(); $('file').onchange = () => add($('file').files[0]);
 const add = guard(async f => { if (!f) return; say(`Copying ${f.name} into the models folder…`); const r = await fetch('/api/upload?name=' + encodeURIComponent(f.name), {method: 'PUT', body: f}); const d = await r.json(); if (!r.ok) throw Error(d.detail); await list(d.path); await open(); });
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); add(e.dataTransfer.files[0]); });
 
@@ -193,4 +201,5 @@ function drawRuns() {
   $('runBody').innerHTML = runs.map((r, i) => { let d = 0; while (d < Math.max(r.ids.length, p.ids.length) && r.ids[d] === p.ids[d]) d++; const same = d === r.ids.length && d === p.ids.length, v = i === pinned ? 'Pinned' : same ? 'Exactly the same' : d === Math.min(r.ids.length, p.ids.length) ? `Same words, but ${d === p.ids.length ? 'longer' : 'shorter'}` : d < p.start ? 'Different starting text' : `Same for ${d - p.start} tokens, then different`; return `<tr data-r="${i}"><td>${r.n}</td><td>${esc(r.sum)}</td><td>${r.seed}</td><td class="out">${esc(r.out.slice(0, 160)).replace(/\n/g, '↵')}${r.end === 'broken' ? '<b> output is not a number</b>' : ''}</td><td>${v}${i === pinned ? '' : ` <button data-pin="${i}">Pin</button>`}</td></tr>`; }).reverse().join('');
 }
 $('runBody').onclick = e => { if (e.target.dataset.pin) { pinned = +e.target.dataset.pin; drawRuns(); } };
-working(false); edited(); guard(async () => { const d = await list(); if (d.unloaded) { $('facts').textContent = 'No model is loaded'; return; } const m = d.loaded || d.models.find(x => /Qwen3-0\.6B/i.test(x.file))?.path; if (m) { $('model').value = m; await open(); } })();
+working(false); edited(); guard(async () => { const d = await list(); if (d.unloaded) { $('facts').textContent = 'No model is loaded'; return; } let kept = null; try { kept = sessionStorage.getItem('bm-model'); sessionStorage.removeItem('bm-model'); } catch {} if (kept === '' && !d.loaded) { $('facts').textContent = 'No model is loaded'; return; }
+  const m = d.loaded || d.models.find(x => x.path === kept)?.path || d.models.find(x => /Qwen3-0\.6B/i.test(x.file))?.path; if (m) { $('model').value = m; await open(); } })();

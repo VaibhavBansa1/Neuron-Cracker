@@ -1,12 +1,16 @@
 # The pages
 
-Open a model at the top first. **Unload** next to it takes the model out of graphics memory; the file stays. After that, a refresh does not load a model by itself. On a wide screen, Change and Runs are part of the Play page. On a phone they are pages of their own.
+Open a model at the top first. **Unload** next to it takes the model out of graphics memory; the file stays. After that, a refresh does not load a model by itself. **Restart** starts the studio again with the newest code and refreshes the page with the same model; the text clears, saved runs stay. On a wide screen, Change and Runs are part of the Play page. On a phone they are pages of their own.
 
 ## Play
 Write text, press Run, and see each new word with its chance.
 - Drag the red handle to pull the text back, then continue or ask something else.
 - Click a word to see what else the model considered. Click one of those to force it.
-- The 3D view shows the strongest neurons.
+- The 3D view shows one word at a time: the word you clicked. A dot is a neuron, a line is a push on a neuron in the next layer.
+- Dots: orange is a positive value, blue a negative one, and dark is close to zero. Blue does not mean "off".
+- Lines: orange pushes the next neuron's gate open, blue pushes it shut. Only the 8 strongest between two layers are drawn.
+- "Run 5 times" with the randomness frozen shows that a difference comes from your change, not from luck. Unfreeze it to see how much the answers vary.
+- Under the 3D view, tap a layer number or drag over several, then use the slider to move those layers apart. With none chosen, it moves all of them. Tap a chosen layer again, or press "Show all layers", to let go.
 
 **Panels (wide screen).** Play has five: Controls, 3D view, Text, Runs, Inspector.
 - **Close:** the ✕ on a panel. Open it again with the buttons at the top right.

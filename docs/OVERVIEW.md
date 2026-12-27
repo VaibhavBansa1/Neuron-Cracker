@@ -13,12 +13,12 @@ It is a learning tool. The goal is a **visual understanding** of how language mo
 3. Understand how people change a model's behaviour, including "uncensoring": steering, abliteration, and LoRA or fine-tuning. See [CONCEPTS.md](CONCEPTS.md).
 
 ## How to start it
-Double-click `start.bat`. The site opens at http://127.0.0.1:8770. Close the black window to stop it. After a change to a `.py` file, double-click `start.bat` again, type R and press Enter. That also works when the black window is gone. Changes to the page itself only need a refresh.
+Double-click `start.bat`. The site opens at http://127.0.0.1:8770. Close the black window to stop it. After a change to a `.py` file, press **Restart** at the top of the page. If the page does not answer, double-click `start.bat` again, type R and press Enter. That also works when the black window is gone. Changes to the page itself only need a refresh.
 
-## Where it stands (26 December 2026)
+## Where it stands (28 December 2026)
 | Page | State |
 |---|---|
-| Play, Change, Runs | Working |
+| Play, Change, Runs | Working. Layers in the 3D view can be pulled apart since 28 December 2026 |
 | Steer | Working |
 | Learn | Working |
 | Memory | Added on 26 December 2026. Tested on SmolLM2, Qwen3, Qwen2.5, Gemma 3 and Gemma 4 |

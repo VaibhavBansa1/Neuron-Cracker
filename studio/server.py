@@ -2,15 +2,27 @@
 
 It listens on this PC only. Tailscale ("tailscale serve") passes requests on from the owner's own devices.
 """
+import os
+import subprocess
+import sys
+
+AGAIN = 42  # the exit code that means "start me again"
+if __name__ == "__main__" and "BM_CHILD" not in os.environ:
+    # This first process only watches. The studio runs in a second one, so the Restart button can replace it with the newest code.
+    try:
+        while (code := subprocess.call([sys.executable, os.path.abspath(__file__)], env={**os.environ, "BM_CHILD": "1"})) == AGAIN:
+            print("Restarting the studio.", flush=True)
+    except KeyboardInterrupt:
+        code = 0
+    sys.exit(code)
+
 import base64
 import datetime
 import gc
 import json
-import os
 import random
 import re
 import shutil
-import subprocess
 import threading
 import time
 from pathlib import Path
@@ -21,6 +33,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from engine import ACTS, DEV, Engine, inspect
@@ -59,6 +72,7 @@ app = FastAPI()
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
 S = dict(engine=None, info=None, unloaded=False)  # unloaded: the person pressed Unload, so a refresh should not load a model again
 busy = threading.Lock()
+BORN = time.time()  # lets the page see that a restart is done
 
 
 def chat_format(raw):
@@ -152,7 +166,7 @@ def stream(gen):
 @app.get("/api/models")
 def models():
     e = S["engine"]
-    return dict(models=find_models(), loaded=e.path if e else None, unloaded=S["unloaded"], device=DEV, runnable=list(ARCHS), acts=list(ACTS),
+    return dict(born=BORN, models=find_models(), loaded=e.path if e else None, unloaded=S["unloaded"], device=DEV, runnable=list(ARCHS), acts=list(ACTS),
                 gpu=torch.cuda.get_device_name(0) if DEV == "cuda" else "CPU", folder=str(MODELS))
 
 
@@ -463,6 +477,21 @@ def get_anatomy(b: dict):
     return SEEN[key]
 
 
+@app.post("/api/restart")
+def restart(b: dict):
+    """Stop this process. The one that watches it starts a new one, with the newest code."""
+    if "BM_CHILD" not in os.environ:
+        raise HTTPException(409, "This studio was not started with start.bat, so it cannot restart itself.")
+    for f in HERE.glob("*.py"):  # a file that cannot even be read would leave you without a studio
+        try:
+            compile(f.read_text(encoding="utf-8"), f.name, "exec")
+        except (SyntaxError, ValueError) as x:
+            raise HTTPException(409, f"Not restarted, because {f.name} has a mistake in it: {x}")
+    take()  # never in the middle of a job, such as writing a file. It is not given back, so no new job can start
+    threading.Timer(0.4, os._exit, [AGAIN]).start()
+    return dict(born=BORN)
+
+
 @app.post("/api/export")
 def export(b: dict):
     e = eng()
@@ -488,11 +517,12 @@ class Fresh(StaticFiles):
 
     async def get_response(self, path, scope):
         r = await super().get_response(path, scope)
-        r.headers["Cache-Control"] = "no-cache"
+        library = path.startswith(("three.", "OrbitControls"))  # big, and it does not change with the studio
+        r.headers["Cache-Control"] = "max-age=604800" if library else "no-cache"
         return r
 
 
-app.mount("/static", Fresh(directory=HERE / "static"))
+app.mount("/static", GZipMiddleware(Fresh(directory=HERE / "static"), minimum_size=1000))  # a phone gets a quarter of the bytes
 
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")

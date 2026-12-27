@@ -8,7 +8,7 @@ Follow [Install](README.md#install). Then use a second copy for your changes, so
     $env:BM_PORT = 8771
     .venv\Scripts\python.exe studio\server.py
 
-Changes to the page need only a refresh. Changes to a `.py` file need a restart. There is no build step.
+Changes to the page need only a refresh. Changes to a `.py` file need the Restart button at the top of the page. There is no build step.
 
 ## How it fits together
 ```mermaid
@@ -40,6 +40,7 @@ For something big, open an issue first, so we can agree on the idea.
 | Anything in `_forward`, or a model type | `studio/check_engine.py`, which compares the engine with llama.cpp. The command is in [docs/CODE.md](docs/CODE.md) |
 | A cache | `.venv\Scripts\python.exe experiments\memory_test.py models\Qwen3-0.6B-Q8_0.gguf` |
 | Loading, unloading or graphics memory | `.venv\Scripts\python.exe experiments\leak_test.py` (needs SmolLM2 135M and Qwen3 0.6B in `models`) |
+| How weights are unpacked | `.venv\Scripts\python.exe experiments\unpack_test.py models\Qwen3-0.6B-Q8_0.gguf` |
 | The page | Try it in a wide window and in a phone-sized one, in light and dark |
 
 ## Three rules

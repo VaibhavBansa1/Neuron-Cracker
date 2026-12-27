@@ -26,6 +26,15 @@ Python (FastAPI and PyTorch) runs the model. The page is plain JavaScript, with 
 
 `memory._swap()` puts another cache in place for one job and always puts Play's back.
 
+## Restart
+`server.py` starts itself a second time. The first process only watches; the second is the studio. `/api/restart` ends the second one with exit code 42, and the first starts a new one.
+
+## Opening a model
+`inspect()` reads the file's lists, and `Engine` uses them again (`OPENED`), because reading them takes seconds. `Weights.load_fast()` unpacks Q8_0, Q4_K and Q6_K tables on the graphics card. Every other format, and a PC without an NVIDIA card, takes the slower `load()`. To add a format, write its function next to `FAST` and run `unpack_test.py`.
+
+## Where the time goes
+Measured with Qwen3 0.6B on an RTX 5060 Ti, for one word on the PC page: about 34 ms for the model itself, 9 ms for reading the inner values, and 6 ms for the 3D picture. A phone gets a 3D picture only a few times a second while the model writes.
+
 ## Graphics memory
 `tidy()` in `server.py` runs after every job that takes the lock through `side()` or `stream()`. It gives unused memory back when more than 0.5 GB is spare. Opening or unloading a model always gives all of it back.
 
@@ -59,6 +68,7 @@ Bit flips are separate: `set_flips()` changes the weights in graphics memory. Th
 ## Tests
 - `experiments/memory_test.py model.gguf`: a reused cache must predict the same as a full pass.
 - `experiments/leak_test.py`: memory must come back after switching or unloading models. It uses its own port.
+- `experiments/unpack_test.py model.gguf`: weights unpacked on the graphics card must equal those from gguf's own code.
 - `studio/check_engine.py`: the engine against llama.cpp. Run it after any change to `_forward`, from the `studio` folder:
 
       ..\.venv\Scripts\python.exe check_engine.py ..\models\Qwen3-0.6B-Q8_0.gguf C:\path\to\llama-server.exe

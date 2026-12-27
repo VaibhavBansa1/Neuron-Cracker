@@ -26,6 +26,40 @@ DEV = "cuda" if torch.cuda.is_available() else "cpu"
 GRID = 12288  # most neurons per layer sent to the 3D view
 
 
+OPENED = {}  # the file inspect() has just read, so Engine does not read the same lists again
+
+
+# ---------- unpacking on the graphics card ----------
+# The same sums as gguf.quants, which does them on the processor and is far slower. b: one row of bytes per block.
+def _f16(b):
+    return b.contiguous().view(torch.float16).float()
+
+
+def _q8_0(b):
+    return b[:, 2:].contiguous().view(torch.int8).float() * _f16(b[:, :2])
+
+
+def _q4_k(b):
+    n = len(b)
+    a, m, x = b[:, 4:16].view(n, 3, 4).unbind(1)
+    scale = torch.cat([a & 63, (x & 15) | ((a >> 2) & 48)], 1).float() * _f16(b[:, :2])
+    least = torch.cat([m & 63, (x >> 4) | ((m >> 2) & 48)], 1).float() * _f16(b[:, 2:4])
+    q = b[:, 16:].view(n, 4, 1, 32)
+    return scale[..., None] * torch.cat([q & 15, q >> 4], 2).view(n, 8, 32).float() - least[..., None]
+
+
+def _q6_k(b):
+    n = len(b)
+    ql, qh = b[:, :128].view(n, 2, 1, 64), b[:, 128:192].view(n, 2, 1, 32)
+    low = torch.cat([ql & 15, ql >> 4], 2).view(n, 8, 32)
+    high = torch.cat([(qh >> k) & 3 for k in (0, 2, 4, 6)], 2).view(n, 8, 32)
+    scale = _f16(b[:, 208:]) * b[:, 192:208].contiguous().view(torch.int8).float()
+    return scale[..., None] * ((low | (high << 4)).to(torch.int8) - 32).view(n, 16, 16).float()
+
+
+FAST = {"Q8_0": _q8_0, "Q4_K": _q4_k, "Q6_K": _q6_k}
+
+
 def read_meta(reader):
     out = {}
     for k, f in reader.fields.items():
@@ -65,6 +99,18 @@ class Weights:
         d = t.data
         a = d.astype(np.float32) if d.dtype.kind == "f" else self.decode(name, d)
         return torch.from_numpy(np.array(a, dtype=np.float32).reshape(shape))
+
+    def load_fast(self, name):
+        """The 16-bit weights of one table, unpacked on the graphics card a piece at a time. None if it has to go the usual way."""
+        t = self.t[name]
+        go = FAST.get(t.tensor_type.name)
+        if DEV != "cuda" or not go or len(t.shape) != 2:
+            return None
+        n, b, blocks = self.geom(name)
+        out, raw, step = torch.empty(blocks * n, dtype=torch.half, device=DEV), self.raw(name), (1 << 24) // b
+        for i in range(0, blocks, step):
+            out[i * n:(i + step) * n] = go(torch.from_numpy(np.array(raw[i * b:(i + step) * b])).to(DEV).view(-1, b)).reshape(-1)
+        return out.view(*(int(x) for x in reversed(t.shape)))
 
     def rows(self, name, ids, flips):
         """Decode some rows of a table straight from the file, with flips applied."""
@@ -126,6 +172,9 @@ def inspect(path):
             Tok(m)
         except ValueError as e:
             why = str(e)
+    OPENED.clear()
+    if not why:
+        OPENED[path] = w
     return dict(path=path, file=os.path.basename(path), bytes=os.path.getsize(path), arch=arch,
                 name=m.get("general.name", ""), meta=small, layers=[dict(id=k, tensors=groups[k]) for k in sorted(groups)],
                 params=sum(int(t.n_elements) for t in w.reader.tensors), types=types, why=why)
@@ -135,7 +184,7 @@ class Engine:
     def __init__(self, path):
         self.lock = threading.RLock()
         self.stop = False
-        self.w = w = Weights(path)
+        self.w = w = OPENED.pop(path, None) or Weights(path)
         self.path, m = path, w.meta
         self.arch = a = m["general.architecture"]
         why = why_not_runnable(a, m, w.t)
@@ -157,7 +206,11 @@ class Engine:
         # survive that (a flipped bit can make them huge) is kept as 32-bit.
         with ThreadPoolExecutor(8) as ex:
             sha = ex.submit(self._sha)
-            self.p = dict(zip([n for n in w.t if n != LAZY], ex.map(lambda n: self._store(w.load(n)), [n for n in w.t if n != LAZY])))
+            names = [n for n in w.t if n != LAZY]
+            fast = {n: x for n in names if (x := w.load_fast(n)) is not None}
+            slow = [n for n in names if n not in fast]
+            fast.update(zip(slow, ex.map(lambda n: self._store(w.load(n)), slow)))
+            self.p = {n: fast[n] for n in names}
             self.sha = sha.result()
         self.tied = "output.weight" not in self.p
         inv_of = lambda base, hd: 1.0 / (base ** (torch.arange(0, hd, 2, dtype=torch.float64) / hd))
@@ -587,16 +640,17 @@ class Engine:
 
         value = activation x (neuron's output weights . next neuron's gate weights). Normalisation is ignored.
         """
-        t, out = self.trace[pos], []
-        for i in range(self.L - 1):
-            a, b = t["top"][i][:k], t["top"][i + 1][:k]
-            act = torch.tensor(t["topv"][i][:k], device=DEV)
-            m = (self.p[f"blk.{i}.ffn_down.weight"][:, a].float().T * act[:, None]) @ self.p[f"blk.{i+1}.ffn_gate.weight"][b].float().T
-            m = m.nan_to_num(0)
-            for f in m.abs().flatten().topk(min(8, m.numel())).indices.tolist():
-                x, y = divmod(f, len(b))
-                out.append([i, a[x], b[y], round(float(m[x, y]), 4)])
-        return out
+        t = self.trace[pos]
+        if self.L < 2:
+            return []
+        top = [x[:k] for x in t["top"]]
+        at, act = torch.tensor(top, device=DEV), torch.tensor([x[:k] for x in t["topv"]], device=DEV)
+        m = torch.stack([(self.p[f"blk.{i}.ffn_down.weight"][:, at[i]].float().T * act[i][:, None])
+                         @ self.p[f"blk.{i+1}.ffn_gate.weight"][at[i + 1]].float().T for i in range(self.L - 1)]).nan_to_num(0).flatten(1)
+        best = m.abs().topk(min(8, m.shape[1]), -1).indices
+        n, val = at.shape[1], m.gather(1, best).cpu().tolist()  # everything comes back from the graphics card in one go
+        return [[i, top[i][f // n], top[i + 1][f % n], round(v, 4)]
+                for i, (fs, vs) in enumerate(zip(best.cpu().tolist(), val)) for f, v in zip(fs, vs)]
 
     @torch.inference_mode()
     def activity(self, ids, edits):
