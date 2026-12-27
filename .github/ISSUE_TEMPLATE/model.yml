@@ -1,0 +1,12 @@
+name: Support a model
+description: Ask for a model that does not run yet.
+labels: [model]
+body:
+  - type: input
+    id: link
+    attributes: {label: Link to the GGUF file}
+    validations: {required: true}
+  - type: textarea
+    id: why
+    attributes: {label: What does the studio say when you open it?, description: Any GGUF can be inspected. The message says why it cannot run.}
+    validations: {required: true}

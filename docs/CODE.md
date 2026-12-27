@@ -59,7 +59,10 @@ Bit flips are separate: `set_flips()` changes the weights in graphics memory. Th
 ## Tests
 - `experiments/memory_test.py model.gguf`: a reused cache must predict the same as a full pass.
 - `experiments/leak_test.py`: memory must come back after switching or unloading models. It uses its own port.
-- `studio/check_engine.py`: the engine against llama.cpp. The command is in the README. Run it after any change to `_forward`.
+- `studio/check_engine.py`: the engine against llama.cpp. Run it after any change to `_forward`, from the `studio` folder:
+
+      ..\.venv\Scripts\python.exe check_engine.py ..\models\Qwen3-0.6B-Q8_0.gguf C:\path\to\llama-server.exe
+
 - To try the server without disturbing the open one, set `BM_PORT` to another port.
 
 Commit before a big change, so you can go back.
