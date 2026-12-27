@@ -3,11 +3,11 @@
 <title>Neuron Cracker</title><script>
 // set before anything is drawn, so the page never flashes the wrong colours
 { let t; try { t = localStorage.getItem('bm-theme'); } catch {} document.documentElement.dataset.theme = t || 'dark'; }
-</script><link rel="stylesheet" href="/static/app.css">
+</script><link rel="icon" href="/static/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icon-180.png"><link rel="stylesheet" href="/static/app.css">
 <script type="importmap">{"imports":{"three":"/static/three.module.min.js"}}</script></head>
 <body data-page="play">
 <header>
-  <h1>Neuron Cracker</h1>
+  <h1><img src="/static/icon.svg" alt="" width="28" height="28" style="vertical-align:-6px;margin-right:9px">Neuron Cracker</h1>
   <label class="pick"><span>Model</span><select id="model"></select></label>
   <button id="open">Open</button>
   <button id="unload" class="quiet" title="Take the model out of memory. The file stays." disabled>Unload</button>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Neuron Cracker">
+  <rect width="64" height="64" rx="14" fill="#0d1317"/>
+  <g stroke-width="4" stroke-linecap="round">
+    <path d="M22 24 12 13M20 40 11 51" stroke="#ff6a33"/>
+    <path d="M42 24 52 13M44 40 53 51" stroke="#4c9dff"/>
+  </g>
+  <g fill="#ff6a33"><circle cx="12" cy="13" r="4.5"/><circle cx="11" cy="51" r="4.5"/></g>
+  <g fill="#4c9dff"><circle cx="52" cy="13" r="4.5"/><circle cx="53" cy="51" r="4.5"/></g>
+  <!-- one neuron, cracked in two: orange is positive and blue is negative, as in the 3D view -->
+  <path d="M32 14A18 18 0 0 0 28 49.500L33 40 26 34 33 25Z" fill="#ff6a33"/>
+  <path d="M36.500 14.500A18 18 0 0 1 32.500 50L38 39.500 31 33.500 38 24.500Z" fill="#4c9dff"/>
+</svg>
